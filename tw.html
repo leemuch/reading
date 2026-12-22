@@ -164,8 +164,8 @@
 
 <script>
 /* ===== 家長只需要修改這一段 ===== */
-const LEAVE_EMAIL = "manman12220857@outlook.com";   // 接收請假的 Outlook 信箱
-const WEB3FORMS_KEY = "";   // Web3Forms 金鑰；填了才會出現「確認送出」按鈕
+const LEAVE_EMAIL = "leemuch@gmail.com";   // 接收請假的信箱（測試中，之後換成正式信箱；換了要重新啟用一次）
+const SEND_DIRECT = true;   // true＝顯示「確認送出」直接寄出；false＝只用「電子郵件／複製」
 const PASS_HASH = "c21f0dbdb54bc974be2e057aae356d5a2fb753036be05761b6bf01d6ceb88f5f";   // 共同密碼（已轉碼）：打開「網址#admin」產生後整行換掉；空白＝不用密碼
 
 const NOTICES = [   // 最新的放最上面
@@ -239,8 +239,8 @@ $("copy").addEventListener("click", async () => {
   $("msg").textContent = "已複製，請貼到郵件寄出。";
 });
 
-// 確認送出：經 Web3Forms 直接寄到請假信箱；送不出去時改顯示郵件／複製
-if (WEB3FORMS_KEY) { $("submit").hidden = false; $("fallback").hidden = true; }
+// 確認送出：經 FormSubmit 直接寄到請假信箱；送不出去時改顯示郵件／複製
+if (SEND_DIRECT) { $("submit").hidden = false; $("fallback").hidden = true; }
 
 $("submit").addEventListener("click", async () => {
   const t = leaveText(); if (!t) return;
@@ -249,14 +249,14 @@ $("submit").addEventListener("click", async () => {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
-    const r = await fetch("https://api.web3forms.com/submit", {
+    const r = await fetch("https://formsubmit.co/ajax/" + LEAVE_EMAIL, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ access_key: WEB3FORMS_KEY, subject: t.subject, from_name: "讀書會請假", message: t.body }),
+      body: JSON.stringify({ _subject: t.subject, _template: "table", name: "讀書會請假", message: t.body }),
       signal: ctrl.signal
     });
     const j = await r.json();
-    if (!j.success) throw new Error(j.message);
+    if (String(j.success) !== "true") throw new Error(j.message);
     $("msg").className = "msg ok";
     $("msg").textContent = `已送出（${t.subject}），不用再寄信。`;
     $("day").value = ""; $("why").value = "";
