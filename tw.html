@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="讀書會">
+<title>讀書會</title>
+<style>
+  /* 不使用任何外部字型或資源（Google Fonts 在大陸打不開） */
+  :root {
+    --bg: #F2F4F1;
+    --surface: #FFFFFF;
+    --ink: #22303A;
+    --muted: #66727C;
+    --line: #D6DBD5;
+    --accent: #2F5D50;
+    --accent-ink: #FFFFFF;
+    --warn: #8A4B1F;
+    --serif: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", "SimSun", serif;
+    --sans: -apple-system, "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Microsoft YaHei", "Noto Sans CJK TC", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #151B1F;
+      --surface: #1D252A;
+      --ink: #E4E8E3;
+      --muted: #96A1A8;
+      --line: #2F3A40;
+      --accent: #86B9A8;
+      --accent-ink: #12201B;
+      --warn: #E0A574;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.7;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 20px; }
+  header { padding: calc(28px + env(safe-area-inset-top)) 0 12px; }
+  header h1 { font-family: var(--serif); font-weight: 600; font-size: 30px; letter-spacing: .08em; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+
+  section[hidden] { display: none; }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: 21px; margin: 24px 0 8px; }
+
+  /* 公告：日期欄 + 內文，不用卡片 */
+  .notice { display: grid; grid-template-columns: 58px 1fr; gap: 14px; padding: 18px 0; border-top: 1px solid var(--line); }
+  .notice:last-child { border-bottom: 1px solid var(--line); }
+  .date { font-family: var(--serif); text-align: center; color: var(--accent); }
+  .date b { display: block; font-size: 32px; line-height: 1; font-weight: 600; }
+  .date span { font-size: 13px; color: var(--muted); }
+  .notice h3 { margin: 0 0 4px; font-size: 17px; }
+  .notice p { margin: 0; white-space: pre-line; }
+
+  /* 下載 */
+  .file { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .file:last-child { border-bottom: 1px solid var(--line); }
+  .file small { display: block; color: var(--muted); font-size: 13px; }
+  .btn-line { flex: none; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 6px; padding: 6px 14px; text-decoration: none; font-size: 15px; }
+
+  /* 請假 */
+  label { display: block; margin: 16px 0 6px; font-size: 15px; color: var(--muted); }
+  input, textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  .btn {
+    display: block; width: 100%; margin-top: 22px; padding: 13px; border: 0; border-radius: 8px;
+    background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .btn.secondary { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); margin-top: 10px; }
+  .hint { color: var(--muted); font-size: 14px; margin-top: 14px; }
+  .msg { color: var(--warn); font-size: 15px; min-height: 1.5em; margin-top: 10px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* 底部分頁列 */
+  nav {
+    position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface);
+    border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav .wrap { display: flex; padding: 0; }
+  nav button {
+    flex: 1; background: none; border: 0; font: inherit; font-size: 16px; color: var(--muted);
+    padding: 16px 0 14px; cursor: pointer; border-top: 3px solid transparent;
+  }
+  nav button[aria-selected="true"] { color: var(--accent); border-top-color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <h1>讀書會</h1>
+  <p>公告、資料下載與請假</p>
+</header>
+
+<main class="wrap">
+  <section id="tab-notice">
+    <div id="notices"></div>
+  </section>
+
+  <section id="tab-files" hidden>
+    <h2>本期資料</h2>
+    <div id="files"></div>
+    <p class="hint">若連結打不開，請稍後再試或換一個網路，仍不行請寄信告知。</p>
+  </section>
+
+  <section id="tab-leave" hidden>
+    <h2>請假</h2>
+    <label for="who">學生稱呼</label>
+    <input id="who" placeholder="例如：小明">
+    <label for="parent">家長稱呼</label>
+    <input id="parent" placeholder="例如：小明媽媽">
+    <label for="day">請假日期</label>
+    <input id="day" type="date">
+    <label for="why">原因（可不填）</label>
+    <textarea id="why"></textarea>
+    <button class="btn" id="send">用電子郵件請假</button>
+    <button class="btn secondary" id="copy">複製請假內容</button>
+    <div class="msg" id="msg" role="status"></div>
+    <p class="hint">按「用電子郵件請假」會開啟郵件 App。如果手機沒有設定郵件，請按「複製請假內容」，再貼到信箱寄給 <span id="mailShow"></span>。</p>
+  </section>
+</main>
+
+<nav>
+  <div class="wrap" role="tablist">
+    <button role="tab" data-tab="notice" aria-selected="true">公告</button>
+    <button role="tab" data-tab="files" aria-selected="false">下載</button>
+    <button role="tab" data-tab="leave" aria-selected="false">請假</button>
+  </div>
+</nav>
+
+<script>
+/* ===== 家長只需要修改這一段 ===== */
+const LEAVE_EMAIL = "your-group@outlook.com";   // 接收請假的 Outlook 信箱
+
+const NOTICES = [   // 最新的放最上面
+  { date: "2026-12-20", title: "本週共學安排", body: "本週六照常共學。\n請先聽完第三講音檔，再看題目。" },
+  { date: "2026-12-13", title: "新一期資料已上傳", body: "題目與音檔已放在「下載」頁。" }
+];
+
+const FILES = [
+  { name: "第三講 題目", note: "PDF", url: "https://example.com/file1" },
+  { name: "第三講 音檔", note: "MP3，約 30MB", url: "https://example.com/file2" }
+];
+/* ================================ */
+
+const $ = id => document.getElementById(id);
+
+$("notices").innerHTML = NOTICES.map(n => {
+  const [y, m, d] = n.date.split("-");
+  return `<article class="notice">
+    <div class="date"><b>${+d}</b><span>${+m} 月</span></div>
+    <div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></div>
+  </article>`;
+}).join("") || "<p class='hint'>目前沒有公告。</p>";
+
+$("files").innerHTML = FILES.map(f => `<div class="file">
+    <div>${esc(f.name)}<small>${esc(f.note)}</small></div>
+    <a class="btn-line" href="${f.url}" target="_blank" rel="noopener">下載</a>
+  </div>`).join("") || "<p class='hint'>目前沒有資料。</p>";
+
+$("mailShow").textContent = LEAVE_EMAIL;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+// 分頁切換
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("main section").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
+  window.scrollTo(0, 0);
+}));
+
+// 請假
+function leaveText() {
+  const who = $("who").value.trim(), parent = $("parent").value.trim(),
+        day = $("day").value, why = $("why").value.trim();
+  if (!who || !parent || !day) { $("msg").textContent = "請填寫學生稱呼、家長稱呼和請假日期。"; return null; }
+  $("msg").textContent = "";
+  return {
+    subject: `請假：${who} ${day}`,
+    body: `學生稱呼：${who}\n家長稱呼：${parent}\n請假日期：${day}\n原因：${why || "（未填）"}`
+  };
+}
+
+$("send").addEventListener("click", () => {
+  const t = leaveText(); if (!t) return;
+  location.href = `mailto:${LEAVE_EMAIL}?subject=${encodeURIComponent(t.subject)}&body=${encodeURIComponent(t.body)}`;
+});
+
+$("copy").addEventListener("click", async () => {
+  const t = leaveText(); if (!t) return;
+  const text = `${t.subject}\n\n${t.body}`;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+  }
+  $("msg").textContent = "已複製，請貼到郵件寄出。";
+});
+</script>
+</body>
+</html>
