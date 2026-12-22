@@ -85,6 +85,17 @@
 
   /* 密码 */
   #adminOut { margin-top: 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+
+  /* 公告管理 */
+  #manage a { color: var(--accent); }
+  .m-top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 14px; }
+  .m-item { border-top: 1px solid var(--line); padding: 14px 0; }
+  .m-item:last-child { border-bottom: 1px solid var(--line); }
+  .m-row { display: flex; gap: 10px; align-items: center; }
+  .m-row input { flex: 1; }
+  .m-del { flex: none; background: none; border: 1.5px solid var(--warn); color: var(--warn); border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 15px; cursor: pointer; }
+  .m-item .m-title, .m-item textarea { margin-top: 8px; }
+  #mList { margin-top: 14px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* 底部分页列 */
@@ -121,6 +132,34 @@
   <p class="hint">输入新密码，再把下面生成的那一行，整行替换程序里的 PASS_HASH。</p>
   <input id="adminIn" autocomplete="off" autocapitalize="off" spellcheck="false">
   <textarea id="adminOut" readonly></textarea>
+</section>
+
+<section id="manage" class="wrap" hidden>
+  <h2>公告管理</h2>
+  <div id="mSetup" hidden>
+    <p class="hint">第一次使用（或金钥过期时）：贴上 GitHub 金钥，再设定管理密码。金钥会用管理密码加密后才存进网站。</p>
+    <label for="mToken">GitHub 金钥</label>
+    <input id="mToken" type="password" autocomplete="off" spellcheck="false">
+    <label for="mNew1">设定管理密码（至少 10 个字）</label>
+    <input id="mNew1" type="password" autocomplete="new-password">
+    <label for="mNew2">再输入一次管理密码</label>
+    <input id="mNew2" type="password" autocomplete="new-password">
+    <button class="btn" id="mSetupBtn">完成设定</button>
+  </div>
+  <div id="mLogin" hidden>
+    <label for="mPw">管理密码</label>
+    <input id="mPw" type="password" autocomplete="current-password">
+    <button class="btn" id="mLoginBtn">登入</button>
+    <p class="hint"><a href="#" id="mReset">金钥过期或要重新设定</a></p>
+  </div>
+  <div id="mEditor" hidden>
+    <div class="m-top"><span>已登入</span><a href="#" id="mLogout">登出</a></div>
+    <button class="btn secondary" id="mAdd">＋ 新增公告</button>
+    <div id="mList"></div>
+    <button class="btn" id="mSave">发布</button>
+  </div>
+  <div class="msg" id="mMsg" role="status"></div>
+  <p class="hint"><a href="./">回到首页</a></p>
 </section>
 
 <main class="wrap" id="app" hidden>
@@ -168,11 +207,7 @@ const LEAVE_EMAIL = "leemuch@gmail.com";   // 接收请假的邮箱（测试中�
 const SEND_DIRECT = true;   // true＝显示“确认送出”直接寄出；false＝只用“电子邮件／复制”
 const PASS_HASH = "c21f0dbdb54bc974be2e057aae356d5a2fb753036be05761b6bf01d6ceb88f5f";   // 共同密码（已转码）：打开“网址#admin”生成后整行替换；空白＝不用密码
 
-const NOTICES = [   // 最新的放最上面
-  { date: "2026-12-22", title: "请假规定", body: "请假超过 2～3 成，下一期的课就不能上。\n例如一期 10 堂课，请假超过 2 次（不含 2 次）就不能上下一期。" },
-  { date: "2026-12-20", title: "本周共学安排", body: "本周六照常共学。\n请先听完第三讲音频，再看题目。" },
-  { date: "2026-12-13", title: "新一期资料已上传", body: "题目与音频已放在“下载”页。" }
-];
+// 公告不在这里改：打开“网址#manage”，输入管理密码登入后直接更新（存在 notices.json）
 
 const FILES = [
   { name: "第三讲 题目", note: "PDF", url: "https://example.com/file1" },
@@ -182,13 +217,24 @@ const FILES = [
 
 const $ = id => document.getElementById(id);
 
-$("notices").innerHTML = NOTICES.map(n => {
-  const [y, m, d] = n.date.split("-");
-  return `<article class="notice">
-    <div class="date"><b>${+d}</b><span>${+m} 月</span></div>
-    <div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></div>
-  </article>`;
-}).join("") || "<p class='hint'>目前没有公告。</p>";
+function renderNotices(list) {
+  $("notices").innerHTML = list.map(n => {
+    const [y, m, d] = String(n.date || "").split("-");
+    return `<article class="notice">
+      <div class="date"><b>${+d || ""}</b><span>${+m ? +m + " 月" : ""}</span></div>
+      <div><h3>${esc(n.title || "")}</h3><p>${esc(n.body || "")}</p></div>
+    </article>`;
+  }).join("") || "<p class='hint'>目前没有公告。</p>";
+}
+async function loadNotices() {
+  try {
+    const r = await fetch("notices.json?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    renderNotices(await r.json());
+  } catch {
+    $("notices").innerHTML = "<p class='hint'>公告暂时载入不了，请稍后重新整理。</p>";
+  }
+}
 
 $("files").innerHTML = FILES.map(f => `<div class="file">
     <div>${esc(f.name)}<small>${esc(f.note)}</small></div>
@@ -283,9 +329,11 @@ async function passHash(s) {
 }
 function showApp() {
   $("gate").hidden = true; $("app").hidden = false; $("tabs").hidden = false;
+  loadNotices();
 }
 function startGate() {
   if (location.hash === "#admin") { $("admin").hidden = false; return; }
+  if (location.hash === "#manage") return startManage();
   if (!PASS_HASH || !(window.crypto && crypto.subtle)) return showApp();
   if (store.get() === PASS_HASH) return showApp();   // 换新密码后，旧的记录自动失效
   $("gate").hidden = false;
@@ -304,6 +352,171 @@ $("adminIn").addEventListener("input", async () => {
   const s = $("adminIn").value;
   $("adminOut").value = s.trim() ? `const PASS_HASH = "${await passHash(s)}";` : "";
 });
+
+// ===== 公告管理（网址#manage）=====
+// 管理员的 GitHub 金钥用管理密码加密后存在 admin.json；登入后才在这个分页里解开，关掉分页就要重新登入。
+const REPO_API = "https://api.github.com/repos/leemuch/reading/contents/";
+const TOKEN_KEY = "reading_admin_token";
+let TOKEN = "", ADMIN_BOX = null, NOTICES_SHA = null;
+
+const session = {
+  get() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } },
+  set(v) { try { sessionStorage.setItem(TOKEN_KEY, v); } catch {} },
+  clear() { try { sessionStorage.removeItem(TOKEN_KEY); } catch {} }
+};
+const utf8 = { enc: s => new TextEncoder().encode(s), dec: u8 => new TextDecoder().decode(u8) };
+const b64 = {
+  from(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+  to(str) { const s = atob(str); const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return u8; }
+};
+
+async function deriveKey(password, salt, iter) {
+  const base = await crypto.subtle.importKey("raw", utf8.enc(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base,
+    { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function sealToken(token, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 310000;
+  const key = await deriveKey(password, salt, iter);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, utf8.enc(token)));
+  return { v: 1, iter, salt: b64.from(salt), iv: b64.from(iv), data: b64.from(ct) };
+}
+async function openToken(box, password) {
+  const key = await deriveKey(password, b64.to(box.salt), box.iter);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.to(box.iv) }, key, b64.to(box.data));
+  return utf8.dec(new Uint8Array(pt));
+}
+
+async function gh(file, opt = {}) {
+  const r = await fetch(REPO_API + file + (opt.method ? "" : "?ref=main"), {
+    ...opt, cache: "no-store",
+    headers: { "Authorization": "Bearer " + TOKEN, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+  });
+  if (r.status === 404 && !opt.method) return null;
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+async function ghGet(file) {
+  const j = await gh(file);
+  return j && { sha: j.sha, text: utf8.dec(b64.to(j.content.replace(/\s/g, ""))) };
+}
+async function ghPut(file, text, sha, message) {
+  const j = await gh(file, { method: "PUT", body: JSON.stringify({ message, branch: "main", content: b64.from(utf8.enc(text)), ...(sha ? { sha } : {}) }) });
+  return j.content.sha;
+}
+function ghError(e) {
+  const s = e && e.message;
+  if (s === "401") return "金钥不对或已过期，请按“金钥过期或要重新设定”重新设定。";
+  if (s === "403" || s === "404") return "金钥没有这个网站的读写权限，请确认建立金钥时选了 reading 和 Contents 读写。";
+  if (s === "409") return "公告刚被别人改过，请重新整理后再改。";
+  return "连不上 GitHub，请稍后再试或换一个网络。";
+}
+
+const mShow = which => ["mSetup", "mLogin", "mEditor"].forEach(id => $(id).hidden = id !== which);
+const mMsg = (t, ok) => { $("mMsg").className = ok ? "msg ok" : "msg"; $("mMsg").textContent = t; };
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+async function startManage() {
+  $("manage").hidden = false;
+  if (!(window.crypto && crypto.subtle)) return mMsg("这个浏览器不支持管理功能，请改用 Chrome 或 Safari。");
+  TOKEN = session.get();
+  if (TOKEN) return openEditor();
+  try {
+    const r = await fetch("admin.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.status === 404) ADMIN_BOX = null;
+    else if (r.ok) ADMIN_BOX = await r.json();
+    else throw new Error(String(r.status));
+  } catch { return mMsg("载入不了管理设定，请稍后重新整理。"); }
+  mShow(ADMIN_BOX ? "mLogin" : "mSetup");
+}
+
+function makeItem(n = {}) {
+  const el = document.createElement("div");
+  el.className = "m-item";
+  el.innerHTML = `<div class="m-row"><input type="date" class="m-date"><button type="button" class="m-del">删除</button></div>
+    <input class="m-title" placeholder="标题"><textarea class="m-body" placeholder="内容（可以换行）"></textarea>`;
+  el.querySelector(".m-date").value = n.date || today();
+  el.querySelector(".m-title").value = n.title || "";
+  el.querySelector(".m-body").value = n.body || "";
+  el.querySelector(".m-del").addEventListener("click", () => { if (confirm("确定删除这则公告？（按“发布”后才会生效）")) el.remove(); });
+  return el;
+}
+function renderEditor(list) {
+  $("mList").replaceChildren(...list.map(makeItem));
+}
+async function openEditor() {
+  mShow(null); mMsg("载入公告中…", true);
+  try {
+    const f = await ghGet("notices.json");
+    NOTICES_SHA = f && f.sha;
+    renderEditor(f ? JSON.parse(f.text) : []);
+    mShow("mEditor"); mMsg("");
+  } catch (e) {
+    session.clear(); TOKEN = "";
+    if (!ADMIN_BOX) { try { const r = await fetch("admin.json?t=" + Date.now(), { cache: "no-store" }); if (r.ok) ADMIN_BOX = await r.json(); } catch {} }
+    mShow(ADMIN_BOX ? "mLogin" : "mSetup");
+    mMsg(ghError(e));
+  }
+}
+
+$("mSetupBtn").addEventListener("click", async () => {
+  const token = $("mToken").value.trim(), p1 = $("mNew1").value, p2 = $("mNew2").value;
+  if (!token) return mMsg("请贴上 GitHub 金钥。");
+  if (p1.length < 10) return mMsg("管理密码至少要 10 个字。");
+  if (p1 !== p2) return mMsg("两次输入的管理密码不一样。");
+  const btn = $("mSetupBtn"); btn.disabled = true; mMsg("设定中…", true);
+  try {
+    TOKEN = token;
+    const old = await ghGet("admin.json");   // 顺便确认金钥能读这个网站
+    ADMIN_BOX = await sealToken(token, p1);
+    await ghPut("admin.json", JSON.stringify(ADMIN_BOX, null, 2) + "\n", old && old.sha, "设定公告管理密码");
+    session.set(TOKEN);
+    $("mToken").value = $("mNew1").value = $("mNew2").value = "";
+    await openEditor();
+    mMsg("设定完成，之后用管理密码登入就可以了。", true);
+  } catch (e) { TOKEN = ""; mMsg(ghError(e)); }
+  finally { btn.disabled = false; }
+});
+
+$("mLoginBtn").addEventListener("click", async () => {
+  const p = $("mPw").value;
+  if (!p) return mMsg("请输入管理密码。");
+  const btn = $("mLoginBtn"); btn.disabled = true; mMsg("登入中…", true);
+  try { TOKEN = await openToken(ADMIN_BOX, p); }
+  catch { btn.disabled = false; return mMsg("管理密码不对。"); }
+  btn.disabled = false; session.set(TOKEN); $("mPw").value = "";
+  await openEditor();
+});
+$("mPw").addEventListener("keydown", e => { if (e.key === "Enter") $("mLoginBtn").click(); });
+$("mReset").addEventListener("click", e => { e.preventDefault(); mMsg(""); mShow("mSetup"); });
+$("mLogout").addEventListener("click", e => { e.preventDefault(); session.clear(); TOKEN = ""; mMsg("已登出。", true); mShow(ADMIN_BOX ? "mLogin" : "mSetup"); });
+
+$("mAdd").addEventListener("click", () => {
+  const el = makeItem();
+  $("mList").prepend(el);
+  el.querySelector(".m-title").focus();
+});
+
+$("mSave").addEventListener("click", async () => {
+  const list = [...$("mList").children].map(el => ({
+    date: el.querySelector(".m-date").value,
+    title: el.querySelector(".m-title").value.trim(),
+    body: el.querySelector(".m-body").value.trim()
+  })).filter(n => n.title || n.body);
+  if (list.some(n => !n.date)) return mMsg("每则公告都要有日期。");
+  list.sort((a, b) => b.date.localeCompare(a.date));   // 新的排上面
+  const btn = $("mSave"); btn.disabled = true; mMsg("发布中…", true);
+  try {
+    NOTICES_SHA = await ghPut("notices.json", JSON.stringify(list, null, 2) + "\n", NOTICES_SHA, "更新公告");
+    renderEditor(list);
+    mMsg("已发布！约 1～2 分钟后首页会更新。", true);
+  } catch (e) {
+    if (e.message === "401") { session.clear(); TOKEN = ""; mShow(ADMIN_BOX ? "mLogin" : "mSetup"); }
+    mMsg(ghError(e));
+  } finally { btn.disabled = false; }
+});
+
+window.addEventListener("hashchange", () => location.reload());
 
 startGate();
 </script>
