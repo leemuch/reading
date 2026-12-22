@@ -82,6 +82,9 @@
   .msg { color: var(--warn); font-size: 15px; min-height: 1.5em; margin-top: 10px; }
   .msg.ok { color: var(--accent); font-weight: 600; }
   .btn:disabled { opacity: .6; cursor: default; }
+
+  /* 密碼 */
+  #adminOut { margin-top: 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* 底部分頁列 */
@@ -104,7 +107,23 @@
   <p>公告、資料下載與請假</p>
 </header>
 
-<main class="wrap">
+<section id="gate" class="wrap" hidden>
+  <h2>請輸入密碼</h2>
+  <label for="pw">讀書會密碼</label>
+  <input id="pw" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button class="btn" id="enter">進入</button>
+  <div class="msg" id="gateMsg" role="status"></div>
+  <p class="hint">密碼請在家長群詢問。輸入一次後，這支手機會記住。</p>
+</section>
+
+<section id="admin" class="wrap" hidden>
+  <h2>產生新密碼代碼</h2>
+  <p class="hint">輸入新密碼，再把下面產生的那一行，整行換掉程式裡的 PASS_HASH。</p>
+  <input id="adminIn" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <textarea id="adminOut" readonly></textarea>
+</section>
+
+<main class="wrap" id="app" hidden>
   <section id="tab-notice">
     <div id="notices"></div>
   </section>
@@ -135,7 +154,7 @@
   </section>
 </main>
 
-<nav>
+<nav id="tabs" hidden>
   <div class="wrap" role="tablist">
     <button role="tab" data-tab="notice" aria-selected="true">公告</button>
     <button role="tab" data-tab="files" aria-selected="false">下載</button>
@@ -147,6 +166,7 @@
 /* ===== 家長只需要修改這一段 ===== */
 const LEAVE_EMAIL = "manman12220857@outlook.com";   // 接收請假的 Outlook 信箱
 const WEB3FORMS_KEY = "";   // Web3Forms 金鑰；填了才會出現「確認送出」按鈕
+const PASS_HASH = "c21f0dbdb54bc974be2e057aae356d5a2fb753036be05761b6bf01d6ceb88f5f";   // 共同密碼（已轉碼）：打開「網址#admin」產生後整行換掉；空白＝不用密碼
 
 const NOTICES = [   // 最新的放最上面
   { date: "2026-12-22", title: "請假規定", body: "請假超過 2～3 成，下一期的課就不能上。\n例如一期 10 堂課，請假超過 2 次（不含 2 次）就不能上下一期。" },
@@ -249,6 +269,43 @@ $("submit").addEventListener("click", async () => {
     btn.disabled = false; btn.textContent = "確認送出";
   }
 });
+
+// 共同密碼：只在這支手機上比對，網頁裡只有轉碼後的結果（防君子，不是真正保密）
+const PASS_KEY = "reading_pass";
+const store = {
+  get() { try { return localStorage.getItem(PASS_KEY) || ""; } catch { return ""; } },
+  set(v) { try { localStorage.setItem(PASS_KEY, v); } catch {} }
+};
+async function passHash(s) {
+  const t = s.normalize("NFKC").trim().toLowerCase();   // 全形／大小寫都當成一樣
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("reading:" + t));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function showApp() {
+  $("gate").hidden = true; $("app").hidden = false; $("tabs").hidden = false;
+}
+function startGate() {
+  if (location.hash === "#admin") { $("admin").hidden = false; return; }
+  if (!PASS_HASH || !(window.crypto && crypto.subtle)) return showApp();
+  if (store.get() === PASS_HASH) return showApp();   // 換新密碼後，舊的記錄自動失效
+  $("gate").hidden = false;
+}
+
+$("enter").addEventListener("click", async () => {
+  const s = $("pw").value;
+  if (!s.trim()) { $("gateMsg").textContent = "請輸入密碼。"; return; }
+  const h = await passHash(s);
+  if (h === PASS_HASH) { store.set(h); $("gateMsg").textContent = ""; showApp(); }
+  else $("gateMsg").textContent = "密碼不對，請再確認一次。";
+});
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("enter").click(); });
+
+$("adminIn").addEventListener("input", async () => {
+  const s = $("adminIn").value;
+  $("adminOut").value = s.trim() ? `const PASS_HASH = "${await passHash(s)}";` : "";
+});
+
+startGate();
 </script>
 </body>
 </html>
