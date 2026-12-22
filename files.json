@@ -1,0 +1,12 @@
+[
+  {
+    "name": "第三讲 题目",
+    "note": "PDF",
+    "url": "https://example.com/file1"
+  },
+  {
+    "name": "第三讲 音频",
+    "note": "MP3，约 30MB",
+    "url": "https://example.com/file2"
+  }
+]

@@ -95,7 +95,12 @@
   .m-row input { flex: 1; }
   .m-del { flex: none; background: none; border: 1.5px solid var(--warn); color: var(--warn); border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 15px; cursor: pointer; }
   .m-item .m-title, .m-item textarea { margin-top: 8px; }
-  #mList { margin-top: 14px; }
+  #mList, #fList { margin-top: 14px; }
+  .m-h { font-family: var(--serif); font-weight: 600; font-size: 19px; margin: 28px 0 0; }
+  .m-up { flex: none; background: none; border: 1.5px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 15px; cursor: pointer; }
+  .m-up:disabled { opacity: .6; cursor: default; }
+  .m-item .f-note, .m-item .f-row { margin-top: 8px; }
+  .m-item .f-status { margin-top: 6px; font-size: 13px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* 底部分页列 */
@@ -154,8 +159,13 @@
   </div>
   <div id="mEditor" hidden>
     <div class="m-top"><span>已登入</span><a href="#" id="mLogout">登出</a></div>
+    <h3 class="m-h">公告</h3>
     <button class="btn secondary" id="mAdd">＋ 新增公告</button>
     <div id="mList"></div>
+    <h3 class="m-h">下载资料</h3>
+    <p class="hint">可以贴网盘链接，或按“上传”直接放档案（每个 50MB 以内）。上传的档案放在公开的 GitHub 上，知道位置的人不用密码也能下载。</p>
+    <button class="btn secondary" id="fAdd">＋ 新增资料</button>
+    <div id="fList"></div>
     <button class="btn" id="mSave">发布</button>
   </div>
   <div class="msg" id="mMsg" role="status"></div>
@@ -207,12 +217,7 @@ const LEAVE_EMAIL = "leemuch@gmail.com";   // 接收请假的邮箱（测试中�
 const SEND_DIRECT = true;   // true＝显示“确认送出”直接寄出；false＝只用“电子邮件／复制”
 const PASS_HASH = "c21f0dbdb54bc974be2e057aae356d5a2fb753036be05761b6bf01d6ceb88f5f";   // 共同密码（已转码）：打开“网址#admin”生成后整行替换；空白＝不用密码
 
-// 公告不在这里改：打开“网址#manage”，输入管理密码登入后直接更新（存在 notices.json）
-
-const FILES = [
-  { name: "第三讲 题目", note: "PDF", url: "https://example.com/file1" },
-  { name: "第三讲 音频", note: "MP3，约 30MB", url: "https://example.com/file2" }
-];
+// 公告和下载资料不在这里改：打开“网址#manage”，输入管理密码登入后直接更新（存在 notices.json、files.json）
 /* ================================ */
 
 const $ = id => document.getElementById(id);
@@ -226,20 +231,31 @@ function renderNotices(list) {
     </article>`;
   }).join("") || "<p class='hint'>目前没有公告。</p>";
 }
+async function loadJSON(name) {
+  const r = await fetch(name + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
 async function loadNotices() {
-  try {
-    const r = await fetch("notices.json?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status);
-    renderNotices(await r.json());
-  } catch {
-    $("notices").innerHTML = "<p class='hint'>公告暂时载入不了，请稍后重新整理。</p>";
-  }
+  try { renderNotices(await loadJSON("notices.json")); }
+  catch { $("notices").innerHTML = "<p class='hint'>公告暂时载入不了，请稍后重新整理。</p>"; }
 }
 
-$("files").innerHTML = FILES.map(f => `<div class="file">
-    <div>${esc(f.name)}<small>${esc(f.note)}</small></div>
-    <a class="btn-line" href="${f.url}" target="_blank" rel="noopener">下载</a>
-  </div>`).join("") || "<p class='hint'>目前没有资料。</p>";
+// 下载资料：链接只接受 https:// 或本站上传的 files/
+const safeUrl = u => { u = String(u || "").trim(); return /^(https?:\/\/|files\/)/i.test(u) ? u : ""; };
+function renderFiles(list) {
+  $("files").innerHTML = list.map(f => {
+    const url = safeUrl(f.url);
+    return `<div class="file">
+      <div>${esc(f.name || "")}<small>${esc(f.note || "")}</small></div>
+      ${url ? `<a class="btn-line" href="${esc(url)}" target="_blank" rel="noopener">下载</a>` : ""}
+    </div>`;
+  }).join("") || "<p class='hint'>目前没有资料。</p>";
+}
+async function loadFiles() {
+  try { renderFiles(await loadJSON("files.json")); }
+  catch { $("files").innerHTML = "<p class='hint'>资料暂时载入不了，请稍后重新整理。</p>"; }
+}
 
 $("mailShow").textContent = LEAVE_EMAIL;
 
@@ -329,7 +345,7 @@ async function passHash(s) {
 }
 function showApp() {
   $("gate").hidden = true; $("app").hidden = false; $("tabs").hidden = false;
-  loadNotices();
+  loadNotices(); loadFiles();
 }
 function startGate() {
   if (location.hash === "#admin") { $("admin").hidden = false; return; }
@@ -357,7 +373,10 @@ $("adminIn").addEventListener("input", async () => {
 // 管理员的 GitHub 金钥用管理密码加密后存在 admin.json；登入后才在这个分页里解开，关掉分页就要重新登入。
 const REPO_API = "https://api.github.com/repos/leemuch/reading/contents/";
 const TOKEN_KEY = "reading_admin_token";
-let TOKEN = "", ADMIN_BOX = null, NOTICES_SHA = null;
+let TOKEN = "", ADMIN_BOX = null, NOTICES_SHA = null, FILES_SHA = null;
+const LOADED = { notices: "", files: "" };   // 载入时的内容，用来判断有没有改
+const toJSON = list => JSON.stringify(list, null, 2) + "\n";
+const MAX_MB = 50;
 
 const session = {
   get() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } },
@@ -444,12 +463,55 @@ function makeItem(n = {}) {
 function renderEditor(list) {
   $("mList").replaceChildren(...list.map(makeItem));
 }
-async function openEditor() {
-  mShow(null); mMsg("载入公告中…", true);
+
+// 下载资料的编辑
+const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB";
+function makeFileItem(f = {}) {
+  const el = document.createElement("div");
+  el.className = "m-item";
+  el.innerHTML = `<div class="m-row"><input class="f-name" placeholder="资料名称，例如：第三讲 题目"><button type="button" class="m-del">删除</button></div>
+    <input class="f-note" placeholder="说明，例如：PDF，约 2MB">
+    <div class="m-row f-row"><input class="f-url" placeholder="链接（https://…），或按右边上传"><button type="button" class="m-up">上传</button></div>
+    <input type="file" class="f-file" hidden>
+    <div class="hint f-status"></div>`;
+  el.querySelector(".f-name").value = f.name || "";
+  el.querySelector(".f-note").value = f.note || "";
+  el.querySelector(".f-url").value = f.url || "";
+  el.querySelector(".m-del").addEventListener("click", () => { if (confirm("确定删除这笔资料？（按“发布”后才会生效）")) el.remove(); });
+  el.querySelector(".m-up").addEventListener("click", () => el.querySelector(".f-file").click());
+  el.querySelector(".f-file").addEventListener("change", e => { const file = e.target.files[0]; e.target.value = ""; if (file) uploadFile(el, file); });
+  return el;
+}
+function renderFilesEditor(list) {
+  $("fList").replaceChildren(...list.map(makeFileItem));
+}
+async function uploadFile(el, file) {
+  const st = el.querySelector(".f-status"), up = el.querySelector(".m-up");
+  if (file.size > MAX_MB * 1048576) { st.textContent = `档案太大（${mb(file.size)}），请小于 ${MAX_MB}MB，或改贴网盘链接。`; return; }
+  const ext = ((file.name.match(/\.[A-Za-z0-9]{1,8}$/) || [""])[0]).toLowerCase();
+  const path = `files/${today().replace(/-/g, "")}-${Math.random().toString(36).slice(2, 8)}${ext}`;
+  up.disabled = true; $("mSave").disabled = true;
+  st.textContent = `上传中…（${mb(file.size)}，档案大的话要等一下，先不要关掉页面）`;
   try {
-    const f = await ghGet("notices.json");
-    NOTICES_SHA = f && f.sha;
-    renderEditor(f ? JSON.parse(f.text) : []);
+    const buf = new Uint8Array(await file.arrayBuffer());
+    await gh(path, { method: "PUT", body: JSON.stringify({ message: "上传资料：" + file.name, branch: "main", content: b64.from(buf) }) });
+    el.querySelector(".f-url").value = path;
+    if (!el.querySelector(".f-name").value.trim()) el.querySelector(".f-name").value = file.name.replace(/\.[^.]+$/, "");
+    if (!el.querySelector(".f-note").value.trim()) el.querySelector(".f-note").value = `${ext ? ext.slice(1).toUpperCase() : "档案"}，约 ${mb(file.size)}`;
+    st.textContent = "已上传。记得按最下面的“发布”，家长才看得到。";
+  } catch (e) {
+    st.textContent = "上传失败：" + ghError(e);
+  } finally { up.disabled = false; $("mSave").disabled = false; }
+}
+
+async function openEditor() {
+  mShow(null); mMsg("载入中…", true);
+  try {
+    const [n, f] = await Promise.all([ghGet("notices.json"), ghGet("files.json")]);
+    NOTICES_SHA = n && n.sha; FILES_SHA = f && f.sha;
+    const notices = n ? JSON.parse(n.text) : [], files = f ? JSON.parse(f.text) : [];
+    LOADED.notices = toJSON(notices); LOADED.files = toJSON(files);
+    renderEditor(notices); renderFilesEditor(files);
     mShow("mEditor"); mMsg("");
   } catch (e) {
     session.clear(); TOKEN = "";
@@ -497,6 +559,12 @@ $("mAdd").addEventListener("click", () => {
   el.querySelector(".m-title").focus();
 });
 
+$("fAdd").addEventListener("click", () => {
+  const el = makeFileItem();
+  $("fList").prepend(el);
+  el.querySelector(".f-name").focus();
+});
+
 $("mSave").addEventListener("click", async () => {
   const list = [...$("mList").children].map(el => ({
     date: el.querySelector(".m-date").value,
@@ -505,10 +573,22 @@ $("mSave").addEventListener("click", async () => {
   })).filter(n => n.title || n.body);
   if (list.some(n => !n.date)) return mMsg("每则公告都要有日期。");
   list.sort((a, b) => b.date.localeCompare(a.date));   // 新的排上面
+
+  const files = [...$("fList").children].map(el => ({
+    name: el.querySelector(".f-name").value.trim(),
+    note: el.querySelector(".f-note").value.trim(),
+    url: el.querySelector(".f-url").value.trim()
+  })).filter(f => f.name || f.note || f.url);
+  if (files.some(f => !f.name)) return mMsg("每笔下载资料都要有名称。");
+  if (files.some(f => !safeUrl(f.url))) return mMsg("下载资料的链接要以 https:// 开头，或先按“上传”。");
+
+  const nText = toJSON(list), fText = toJSON(files);
+  if (nText === LOADED.notices && fText === LOADED.files) return mMsg("没有要发布的修改。");
   const btn = $("mSave"); btn.disabled = true; mMsg("发布中…", true);
   try {
-    NOTICES_SHA = await ghPut("notices.json", JSON.stringify(list, null, 2) + "\n", NOTICES_SHA, "更新公告");
-    renderEditor(list);
+    if (nText !== LOADED.notices) { NOTICES_SHA = await ghPut("notices.json", nText, NOTICES_SHA, "更新公告"); LOADED.notices = nText; }
+    if (fText !== LOADED.files) { FILES_SHA = await ghPut("files.json", fText, FILES_SHA, "更新下载资料"); LOADED.files = fText; }
+    renderEditor(list); renderFilesEditor(files);
     mMsg("已发布！约 1～2 分钟后首页会更新。", true);
   } catch (e) {
     if (e.message === "401") { session.clear(); TOKEN = ""; mShow(ADMIN_BOX ? "mLogin" : "mSetup"); }
